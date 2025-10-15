@@ -48,9 +48,9 @@ private:
 	bool PathfindHallways();
 
 	void    SpecifyMeshPoints();
-	void    SpecifyFloorPoints(FIntVector Location);
-	void    SpecifyCornerPoints(FIntVector Location);
-	FStair* SpecifyStairWallPoints(FIntVector Location);
+	void    SpecifyFloorPoints(const FIntVector& Location);
+	void    SpecifyCornerPoints(const FIntVector& Location);
+	FStair* SpecifyStairWallPoints(const FIntVector& Location);
 
 	void AddMeshPoint(TArray<FTransform>& OutMeshArray,
 	                  const FIntVector&   Coordinate,
@@ -122,13 +122,7 @@ private:
 	TArray<FStair> Stairs;
 
 
-	FORCEINLINE FVector GetExactVector(const FIntVector Coordinate) const
-	{
-		const FVector CenterOffset = FVector(0.5f, 0.5f, 0.f);
-		return (FVector(Coordinate) + CenterOffset) * GlobalProp::CellSize;
-	}
-
-	FORCEINLINE FRoom* FindRoom(FIntVector Location)
+	FORCEINLINE FRoom* FindRoom(const FIntVector& Location)
 	{
 		return Rooms.FindByPredicate([Location](const FRoom& R)
 		{
@@ -136,7 +130,7 @@ private:
 		});
 	}
 
-	FORCEINLINE FStair* FindStair(FIntVector Location)
+	FORCEINLINE FStair* FindStair(const FIntVector& Location)
 	{
 		return Stairs.FindByPredicate([Location](const FStair& S)
 		{
@@ -144,15 +138,22 @@ private:
 		});
 	}
 
-	const FStair* FindStairExactly(FIntVector Location, FIntVector Direction = FIntVector::ZeroValue) const;
-	bool          HasDoorHere(const FVector& Location) const;
+	const FStair* FindStairExactly(const FIntVector& Location,
+	                               const FIntVector& Direction = FIntVector::ZeroValue) const;
+	bool HasDoorHere(const FVector& Location) const;
 
-	FORCEINLINE float Distance(const FIntVector& A, const FIntVector& B)
+	FORCEINLINE FVector GetExactVector(const FIntVector& Coordinate) const
+	{
+		const FVector CenterOffset = FVector(0.5f, 0.5f, 0.f);
+		return (FVector(Coordinate) + CenterOffset) * GlobalProp::CellSize;
+	}
+
+	FORCEINLINE static float Distance(const FIntVector& A, const FIntVector& B)
 	{
 		return FVector::Dist(FVector(A.X, A.Y, A.Z), FVector(B.X, B.Y, B.Z));
 	}
 
-	FORCEINLINE FRotator Direction(const FIntVector& A, const FIntVector& B)
+	FORCEINLINE static FRotator Direction(const FIntVector& A, const FIntVector& B)
 	{
 		return UKismetMathLibrary::FindLookAtRotation(FVector(A), FVector(B));
 	}

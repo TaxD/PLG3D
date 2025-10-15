@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
+#include "PriorityQueue.h"
 #include "PLG3D/PLG3D/Graphs/Vertex.h"
 
 namespace Prim
@@ -9,12 +10,6 @@ namespace Prim
 	{
 	public:
 		FVertex U, V;
-		float   Distance;
-
-		FEdge(const FVertex& InU, const FVertex& InV) : U(InU), V(InV)
-		{
-			Distance = FVector::Dist(InU.Position, InV.Position);
-		}
 
 		bool operator==(const FEdge& Other) const
 		{
@@ -26,9 +21,9 @@ namespace Prim
 			return !(*this == Other);
 		}
 
-		bool IsRelated(const FVector& Point) const
+		size_t operator()(const FEdge& E) const noexcept
 		{
-			return U.Position.Equals(Point) || V.Position.Equals(Point);
+			return GetTypeHash(E);
 		}
 
 		friend uint32 GetTypeHash(const FEdge& Edge)
@@ -39,47 +34,48 @@ namespace Prim
 
 	static TArray<FEdge> MinimumSpanningTree(const TArray<FEdge>& Edges, const FVertex& Start)
 	{
-		TSet<FVertex> OpenSet;
-		TSet<FVertex> ClosedSet;
+		if (Edges.IsEmpty()) return {};
 
-		for (const FEdge& Edge : Edges)
+		TMap<FVertex, TArray<const FEdge*>> Adj;
+		Adj.Reserve(Edges.Num() * 2);
+		for (const FEdge& E : Edges)
 		{
-			OpenSet.Add(Edge.U);
-			OpenSet.Add(Edge.V);
+			Adj.FindOrAdd(E.U).Add(&E);
+			Adj.FindOrAdd(E.V).Add(&E);
 		}
 
-		ClosedSet.Add(Start);
+		TSet<FVertex> Visited;
+		Visited.Reserve(Edges.Num());
+		Visited.Add(Start);
+
+		TPriorityQueue<FEdge, float, FEdge> PQ;
+
+		for (const FEdge* E : Adj[Start])
+		{
+			PQ.Enqueue(*E, FVector::Dist(E->U.Position, E->V.Position));
+		}
 
 		TArray<FEdge> Results;
-
-		while (OpenSet.Num() > 0)
+		while (!PQ.IsEmpty())
 		{
-			bool         bChosen    = false;
-			const FEdge* ChosenEdge = nullptr;
-			float        MinWeight  = FLT_MAX;
+			const FEdge Edge = PQ.Dequeue();
 
-			for (const FEdge& Edge : Edges)
+			const bool HasU = Visited.Contains(Edge.U);
+			const bool HasV = Visited.Contains(Edge.V);
+
+			if (HasU == HasV) continue;
+
+			const FVertex& NewVertex = HasU ? Edge.V : Edge.U;
+
+			Results.Add(Edge);
+			Visited.Add(NewVertex);
+
+			for (const FEdge* E : Adj[NewVertex])
 			{
-				int32 ClosedVertices = 0;
-				if (!ClosedSet.Contains(Edge.U)) ClosedVertices++;
-				if (!ClosedSet.Contains(Edge.V)) ClosedVertices++;
-				if (ClosedVertices != 1) continue;
+				if (Visited.Contains(E->U) && Visited.Contains(E->V)) continue;
 
-				if (Edge.Distance < MinWeight)
-				{
-					ChosenEdge = &Edge;
-					bChosen    = true;
-					MinWeight  = Edge.Distance;
-				}
+				PQ.Enqueue(*E, FVector::Dist(E->U.Position, E->V.Position));
 			}
-
-			if (!bChosen || !ChosenEdge) break;
-
-			Results.Add(*ChosenEdge);
-			OpenSet.Remove(ChosenEdge->U);
-			OpenSet.Remove(ChosenEdge->V);
-			ClosedSet.Add(ChosenEdge->U);
-			ClosedSet.Add(ChosenEdge->V);
 		}
 
 		return Results;

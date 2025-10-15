@@ -45,7 +45,7 @@ void Delaunay3D::PerformTetrahedralization()
 	Tetrahedrons.Add(FTetrahedron(P1, P2, P3, P4));
 
 	// Perform triangulation for each vertex.
-	for (const FVertex Vertex : Vertices)
+	for (const FVertex& Vertex : Vertices)
 	{
 		TArray<FTriangle> TriangleBuffer;
 
@@ -62,23 +62,20 @@ void Delaunay3D::PerformTetrahedralization()
 			}
 		}
 
-		// Remove duplicate triangles(triangles that appear more than once).
-		for (int32 i = 0; i < TriangleBuffer.Num(); ++i)
-		{
-			for (int32 j = i + 1; j < TriangleBuffer.Num(); ++j)
-			{
-				// if (FTriangle::AlmostEqual(TriangleBuffer[i], TriangleBuffer[j]))
-				if (TriangleBuffer[i] == TriangleBuffer[j])
-				{
-					TriangleBuffer[i].IsBad = true;
-					TriangleBuffer[j].IsBad = true;
-				}
-			}
-		}
-
 		// Remove 'bad' tetrahedrons and triangles.
 		Tetrahedrons.RemoveAll([](const FTetrahedron& Tet) { return Tet.IsBad; });
-		TriangleBuffer.RemoveAll([](const FTriangle& Tri) { return Tri.IsBad; });
+
+		TMap<FTriangle, int32> TriangleCounts;
+		for (const FTriangle& Tri : TriangleBuffer)
+		{
+			TriangleCounts.FindOrAdd(Tri, 0)++;
+		}
+
+		TriangleBuffer.Reset();
+		for (const auto& [Tri, Cnt] : TriangleCounts)
+		{
+			if (Cnt == 1) TriangleBuffer.Add(Tri);
+		}
 
 		// Create new tetrahedron from the remaining triangles.
 		for (const FTriangle& Tri : TriangleBuffer)
@@ -94,76 +91,20 @@ void Delaunay3D::PerformTetrahedralization()
 		       Tet.ContainsVertex(P3) || Tet.ContainsVertex(P4);
 	});
 
-	// Build triangle and edge sets (removing duplicates).
-	TSet<FTriangle>     TriangleSet;
 	TSet<FDelaunayEdge> EdgeSet;
-
+	EdgeSet.Reserve(Tetrahedrons.Num() * 6);
 	for (const FTetrahedron& Tet : Tetrahedrons)
 	{
-		const FTriangle ABC(Tet.A, Tet.B, Tet.C);
-		const FTriangle ABD(Tet.A, Tet.B, Tet.D);
-		const FTriangle ACD(Tet.A, Tet.C, Tet.D);
-		const FTriangle BCD(Tet.B, Tet.C, Tet.D);
-
-		if (!TriangleSet.Contains(ABC))
-		{
-			TriangleSet.Add(ABC);
-			Triangles.Add(ABC);
-		}
-		if (!TriangleSet.Contains(ABD))
-		{
-			TriangleSet.Add(ABD);
-			Triangles.Add(ABD);
-		}
-		if (!TriangleSet.Contains(ACD))
-		{
-			TriangleSet.Add(ACD);
-			Triangles.Add(ACD);
-		}
-		if (!TriangleSet.Contains(BCD))
-		{
-			TriangleSet.Add(BCD);
-			Triangles.Add(BCD);
-		}
-
-		const FDelaunayEdge AB(Tet.A, Tet.B);
-		const FDelaunayEdge BC(Tet.B, Tet.C);
-		const FDelaunayEdge CA(Tet.C, Tet.A);
-		const FDelaunayEdge DA(Tet.D, Tet.A);
-		const FDelaunayEdge DB(Tet.D, Tet.B);
-		const FDelaunayEdge DC(Tet.D, Tet.C);
-
-		if (!EdgeSet.Contains(AB))
-		{
-			EdgeSet.Add(AB);
-			Edges.Add(AB);
-		}
-		if (!EdgeSet.Contains(BC))
-		{
-			EdgeSet.Add(BC);
-			Edges.Add(BC);
-		}
-		if (!EdgeSet.Contains(CA))
-		{
-			EdgeSet.Add(CA);
-			Edges.Add(CA);
-		}
-		if (!EdgeSet.Contains(DA))
-		{
-			EdgeSet.Add(DA);
-			Edges.Add(DA);
-		}
-		if (!EdgeSet.Contains(DB))
-		{
-			EdgeSet.Add(DB);
-			Edges.Add(DB);
-		}
-		if (!EdgeSet.Contains(DC))
-		{
-			EdgeSet.Add(DC);
-			Edges.Add(DC);
-		}
+		EdgeSet.Add(FDelaunayEdge(Tet.A, Tet.B));
+		EdgeSet.Add(FDelaunayEdge(Tet.B, Tet.C));
+		EdgeSet.Add(FDelaunayEdge(Tet.C, Tet.A));
+		EdgeSet.Add(FDelaunayEdge(Tet.D, Tet.A));
+		EdgeSet.Add(FDelaunayEdge(Tet.D, Tet.B));
+		EdgeSet.Add(FDelaunayEdge(Tet.D, Tet.C));
 	}
+
+	Edges.Reset();
+	Edges.Append(EdgeSet.Array());
 
 	EnsureAllVerticesConnected();
 }
@@ -171,108 +112,48 @@ void Delaunay3D::PerformTetrahedralization()
 void Delaunay3D::EnsureAllVerticesConnected()
 {
 	// Check if each input vertex is included in the final triangulation.
-	TArray<FVertex> DisconnectedVertices;
-	for (const FVertex& Vertex : Vertices)
+	TSet<FVertex> IncludedVertices;
+	for (const FTetrahedron& Tet : Tetrahedrons)
 	{
-		if (!IsVertexIncluded(Vertex))
-		{
-			DisconnectedVertices.Add(Vertex);
-		}
+		IncludedVertices.Add(Tet.A);
+		IncludedVertices.Add(Tet.B);
+		IncludedVertices.Add(Tet.C);
+		IncludedVertices.Add(Tet.D);
 	}
 
 	// Process disconnected vertices.
-	for (const FVertex& Vertex : DisconnectedVertices)
+	for (const FVertex& Vertex : Vertices)
 	{
-		ConnectOrphanVertex(Vertex);
+		if (!IncludedVertices.Contains(Vertex))
+		{
+			ConnectOrphanVertex(Vertex);
+		}
 	}
 }
 
 void Delaunay3D::ConnectOrphanVertex(const FVertex& Vertex)
 {
-	// Find the nearest existing vertex.
-	float   MinDist = MAX_flt;
+	float   MinDistSq = MAX_flt;
 	FVertex NearestVertex;
-	bool    FoundNearestVertex = false;
+	bool    bFoundNearestVertex = false;
 
-	for (const FDelaunayEdge& Edge : Edges)
-	{
-		float DistU = FVector::DistSquared(Vertex.Position, Edge.U.Position);
-		if (DistU < MinDist)
-		{
-			MinDist            = DistU;
-			NearestVertex      = Edge.U;
-			FoundNearestVertex = true;
-		}
-
-		float DistV = FVector::DistSquared(Vertex.Position, Edge.V.Position);
-		if (DistV < MinDist)
-		{
-			MinDist            = DistV;
-			NearestVertex      = Edge.V;
-			FoundNearestVertex = true;
-		}
-	}
-
-	if (FoundNearestVertex)
-	{
-		Edges.Add(FDelaunayEdge(Vertex, NearestVertex));
-
-		// Find two vertices connected to the nearest vertex to create a triangle.
-		TArray<FVertex> ConnectedVertices;
-
-		for (const FDelaunayEdge& Edge : Edges)
-		{
-			if (FVector::DistSquared(Edge.U.Position, NearestVertex.Position) < 0.001f)
-			{
-				ConnectedVertices.Add(Edge.V);
-			}
-			else if (FVector::DistSquared(Edge.V.Position, NearestVertex.Position) < 0.001f)
-			{
-				ConnectedVertices.Add(Edge.U);
-			}
-
-			if (ConnectedVertices.Num() >= 2) break;
-		}
-
-		// If two or more connected vertices are found, create triangles and a tetrahedron.
-		if (ConnectedVertices.Num() >= 2)
-		{
-			Triangles.Add(FTriangle(Vertex, NearestVertex, ConnectedVertices[0]));
-			Edges.Add(FDelaunayEdge(Vertex, ConnectedVertices[0]));
-
-			Triangles.Add(FTriangle(Vertex, NearestVertex, ConnectedVertices[1]));
-			Edges.Add(FDelaunayEdge(Vertex, ConnectedVertices[1]));
-
-			Tetrahedrons.Add(FTetrahedron(Vertex, NearestVertex, ConnectedVertices[0], ConnectedVertices[1]));
-		}
-	}
-}
-
-bool Delaunay3D::IsVertexIncluded(const FVertex& Vertex) const
-{
-	constexpr float Epsilon = 0.001f;
-
-	// Check all tetrahedrons to see if the vertex is included.
 	for (const FTetrahedron& Tet : Tetrahedrons)
 	{
-		if (FVector::DistSquared(Vertex.Position, Tet.A.Position) < Epsilon ||
-		    FVector::DistSquared(Vertex.Position, Tet.B.Position) < Epsilon ||
-		    FVector::DistSquared(Vertex.Position, Tet.C.Position) < Epsilon ||
-		    FVector::DistSquared(Vertex.Position, Tet.D.Position) < Epsilon)
+		const FVertex TetVertices[] = {Tet.A, Tet.B, Tet.C, Tet.D};
+		for (const FVertex& TetVertex : TetVertices)
 		{
-			return true;
+			float DistSq = FVector::DistSquared(Vertex.Position, TetVertex.Position);
+			if (DistSq < MinDistSq)
+			{
+				MinDistSq           = DistSq;
+				NearestVertex       = TetVertex;
+				bFoundNearestVertex = true;
+			}
 		}
 	}
 
-	// Check edges.
-	for (const FDelaunayEdge& Edge : Edges)
+	if (bFoundNearestVertex)
 	{
-		if (FVector::DistSquared(Vertex.Position, Edge.U.Position) < Epsilon ||
-		    FVector::DistSquared(Vertex.Position, Edge.V.Position) < Epsilon)
-		{
-			return true;
-		}
+		Edges.Add(FDelaunayEdge(Vertex, NearestVertex));
 	}
-
-	return false;
 }

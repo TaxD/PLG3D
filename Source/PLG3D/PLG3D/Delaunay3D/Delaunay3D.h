@@ -52,6 +52,4 @@ private:
 
 	void EnsureAllVerticesConnected();
 	void ConnectOrphanVertex(const FVertex& Vertex);
-
-	bool IsVertexIncluded(const FVertex& Vertex) const;
 };

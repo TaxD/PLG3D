@@ -483,7 +483,7 @@ void UPLG3DSubsystem::SpecifyMeshPoints()
 	}
 }
 
-void UPLG3DSubsystem::SpecifyFloorPoints(const FIntVector Location)
+void UPLG3DSubsystem::SpecifyFloorPoints(const FIntVector& Location)
 {
 	AddMeshPoint(FloorPoints, Location);
 	AddMeshPoint(CeilingPoints, Location, FVector(0, 0, GlobalProp::CellSize));
@@ -526,7 +526,7 @@ void UPLG3DSubsystem::SpecifyFloorPoints(const FIntVector Location)
 	}
 }
 
-void UPLG3DSubsystem::SpecifyCornerPoints(const FIntVector Location)
+void UPLG3DSubsystem::SpecifyCornerPoints(const FIntVector& Location)
 {
 	const FIntVector FBArray[] = {FIntVector(1, 0, 0), FIntVector(-1, 0, 0)}; // Front-Back
 	const FIntVector LRArray[] = {FIntVector(0, -1, 0), FIntVector(0, 1, 0)}; // Left-Right
@@ -580,7 +580,7 @@ void UPLG3DSubsystem::SpecifyCornerPoints(const FIntVector Location)
 	}
 }
 
-FStair* UPLG3DSubsystem::SpecifyStairWallPoints(const FIntVector Location)
+FStair* UPLG3DSubsystem::SpecifyStairWallPoints(const FIntVector& Location)
 {
 	FStair* Stair = FindStair(Location);
 	if (Stair == nullptr) return nullptr;
@@ -735,7 +735,7 @@ bool UPLG3DSubsystem::HasWall(const FIntVector& Cell, const FIntVector& Dir) con
 	return true;
 }
 
-const FStair* UPLG3DSubsystem::FindStairExactly(FIntVector Location, FIntVector Direction) const
+const FStair* UPLG3DSubsystem::FindStairExactly(const FIntVector& Location, const FIntVector& Direction) const
 {
 	return Stairs.FindByPredicate([Location, Direction](const FStair& S)
 	{
